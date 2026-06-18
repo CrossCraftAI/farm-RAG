@@ -44,6 +44,11 @@ Google Sheets "Append Row" node.
 
 ## n8n workflow
 
+A ready-to-import workflow lives at
+[`../integrations/n8n/tally-fsma204-workflow.json`](../integrations/n8n/tally-fsma204-workflow.json)
+(see [`../integrations/n8n/README.md`](../integrations/n8n/README.md) for how to import
+it into an existing workflow or push it via the n8n API). The nodes:
+
 1. **Trigger** — either the **Tally Trigger** node, or a **Webhook** node whose URL
    you paste into Tally → Integrations → Webhooks. (Tally's webhook also supports a
    signing secret; see below.)
