@@ -15,6 +15,7 @@ build/
 # Node / web widget
 node_modules/
 web/dist/
+web/dist-demo/
 web/coverage/
 *.tsbuildinfo
 .vite/

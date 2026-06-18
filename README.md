@@ -33,6 +33,7 @@ The RAG follows a hybrid retrieval design: Q&A-aware chunking, paragraph-window 
 cd web
 npm install
 npm test        # validates the engine against shared/exemption-scenarios.json
+npm run demo    # interactive demo at http://localhost:5173 (drives the engine live)
 ```
 
 Embed in a host app:
