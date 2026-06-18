@@ -421,10 +421,18 @@ milestone.
   renders in < 100 ms in-page. Cost: rule logic now lives in TS; this repo keeps the
   canonical rule spec + scenario fixtures (and may carry a Python port validated
   against the same fixtures if a server endpoint is ever needed).
-- **Tally embed + compute-on-submit vs. webhook/redirect.** Chosen: embed +
-  on-submit. Instant in-page verdict, no server round-trip, no answers in the URL.
-  A Tally webhook to a backend remains an option later purely for lead capture
-  (NFR-3), independent of the verdict computation.
+- **Tally flow.** Two paths now exist, by surface:
+  - *In-page widget* — embed + compute-on-submit: instant client-side verdict, no
+    server round-trip, no answers in the URL.
+  - *Lead-gen form* — **Tally → n8n → service `/webhooks/tally`**: the live
+    FarmersFront form is a qualification form (name, email, revenue band, crops,
+    willingness-to-pay), so its submissions go through **n8n** (which holds the
+    Google/Gmail OAuth), which calls the service to map + evaluate and then fans the
+    result out to **Google Sheets** (lead log), **Gmail** (customer response), and
+    Slack. The service holds no Google/email credentials. See
+    [`n8n-tally-integration.md`](./n8n-tally-integration.md). This is the lead-capture
+    path foreshadowed in NFR-3, now implemented because the form carries PII and
+    intent signals worth routing server-side.
 - **Separate Python service vs. TS rewrite of RAG.** Chosen: separate service. Reusing
   the verified RAG beats rewriting hybrid retrieval in TS. Cost: another deployable.
 - **Local embeddings vs. hosted embedding API.** Start local (proven), measure,
@@ -455,7 +463,9 @@ milestone.
 
 1. **Licensing** of this repo — what terms allow reuse/integration? (Blocks P0.)
 2. Who **owns the inflation-threshold config** and review cadence (FR-A4, P8)?
-3. Do we ship the **FTL lookup** (§6.3) in v1 or as a fast-follow?
+3. ~~Do we ship the **FTL lookup** (§6.3) in v1 or as a fast-follow?~~ **Shipped**
+   for the server path (`shared/ftl-categories.json`, used by the Tally webhook
+   mapper); the in-widget crop checklist remains a fast-follow.
 4. Production LLM provider — OpenAI vs. DeepSeek (cost, data handling, latency)?
 5. Hosting target for the RAG service — Render / Railway / Fly / other?
 6. Gate either surface behind email capture, or keep fully open?

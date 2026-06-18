@@ -160,10 +160,20 @@ pip install -e ".[service]"
 uvicorn service.app:app --reload --port 8000
 ```
 
-`GET /health`, `GET /status`, `POST /ask`, `POST /exempt`. `/exempt` has no ML/index
-dependency. See [`service/README.md`](service/README.md). Provider-portable
-(OpenAI and DeepSeek via `OPENAI_BASE_URL`, no code change). A `Dockerfile` builds the
-heavy RAG image; the Tier-A widget needs none of it.
+`GET /health`, `GET /status`, `POST /ask`, `POST /exempt`, and `POST /webhooks/tally`.
+`/exempt` and `/webhooks/tally` have no ML/index dependency. See
+[`service/README.md`](service/README.md). Provider-portable (OpenAI and DeepSeek via
+`OPENAI_BASE_URL`, no code change). A `Dockerfile` builds the heavy RAG image; the
+Tier-A widget needs none of it.
+
+### Tally lead-gen form → n8n → engine
+
+The FarmersFront lead-gen Tally form is wired through **n8n** (which holds the
+Google/Gmail OAuth) to `POST /webhooks/tally`, which maps the submission (crop →
+[FTL lookup](shared/ftl-categories.json), revenue band, channels), runs the
+deterministic engine, and returns a customer email + a flat Google-Sheets lead row +
+a Slack string for n8n to deliver. The service holds no Google/email secrets. Full
+wiring: [`docs/n8n-tally-integration.md`](docs/n8n-tally-integration.md).
 
 ## Productizing this demo
 

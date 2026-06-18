@@ -13,19 +13,25 @@ so it stays available even when the RAG stack is absent or warming.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from fda_traceability_rag.exemption import SurveyAnswers, evaluate_exemption
+from service.responses import build_customer_message, build_lead_row, build_slack_text
+from service.tally_mapping import map_submission
 
 DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4o-mini")
+TALLY_SIGNING_SECRET = os.getenv("TALLY_SIGNING_SECRET", "")
 _ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
 _MAX_QUESTION_LEN = 1000
 
@@ -155,3 +161,44 @@ def ask(req: AskRequest) -> AskResponse:
 def exempt(req: ExemptRequest) -> dict[str, Any]:
     answers = SurveyAnswers.from_camel(req.model_dump())
     return evaluate_exemption(answers).to_dict()
+
+
+def _verify_tally_signature(raw_body: bytes, signature: Optional[str]) -> bool:
+    """Verify Tally's HMAC-SHA256 signature header against the signing secret."""
+    if not TALLY_SIGNING_SECRET:
+        return True  # verification disabled (dev / n8n-fronted deployments)
+    if not signature:
+        return False
+    digest = hmac.new(TALLY_SIGNING_SECRET.encode(), raw_body, hashlib.sha256).digest()
+    expected = base64.b64encode(digest).decode()
+    return hmac.compare_digest(expected, signature)
+
+
+@app.post("/webhooks/tally")
+async def tally_webhook(request: Request) -> dict[str, Any]:
+    """Receive a Tally submission, run the deterministic engine, and return the
+    deliverables for an orchestrator (n8n) to fan out: a customer message, a flat
+    Google-Sheets lead row, and a Slack string. This endpoint performs no delivery
+    and holds no Google/email credentials — n8n owns that via its OAuth nodes.
+    """
+    raw = await request.body()
+    signature = request.headers.get("tally-signature") or request.headers.get("Tally-Signature")
+    if not _verify_tally_signature(raw, signature):
+        raise HTTPException(status_code=401, detail="Invalid Tally signature")
+
+    import json
+
+    payload = json.loads(raw or b"{}")
+    data = payload.get("data", payload)  # accept the full webhook or just its data
+    answers_camel, profile = map_submission(data)
+    result = evaluate_exemption(SurveyAnswers.from_camel(answers_camel))
+
+    return {
+        "ok": True,
+        "verdict": result.verdict,
+        "mappedAnswers": answers_camel,
+        "result": result.to_dict(),
+        "customerEmail": build_customer_message(result, profile),
+        "leadRow": build_lead_row(result, profile, answers_camel),
+        "slackText": build_slack_text(result, profile),
+    }
