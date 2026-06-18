@@ -1,5 +1,7 @@
 .DS_Store
 .env
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.py[cod]
@@ -9,3 +11,10 @@ data/
 dist/
 build/
 *.egg-info/
+
+# Node / web widget
+node_modules/
+web/dist/
+web/coverage/
+*.tsbuildinfo
+.vite/

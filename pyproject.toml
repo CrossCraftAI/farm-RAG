@@ -26,6 +26,10 @@ dev = [
 rerank = [
     "torch>=2.2.0",
 ]
+service = [
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+]
 
 [project.scripts]
 fda-rag = "fda_traceability_rag.cli:app"

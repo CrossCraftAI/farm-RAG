@@ -1,0 +1,157 @@
+"""FastAPI wrapper over this repo (PRD Tier B) plus the deterministic exemption
+engine (PRD Tier A's Python mirror).
+
+Endpoints:
+  GET  /health   - liveness + whether the RAG index is loadable
+  GET  /status   - chunk count and index presence
+  POST /ask       - hybrid-retrieval + citation-aware answer (heavy: loads the index)
+  POST /exempt    - deterministic FSMA 204 exemption verdict (no ML, no index)
+
+The /exempt path deliberately has no dependency on the vector index or any model,
+so it stays available even when the RAG stack is absent or warming.
+"""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, List, Literal, Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from fda_traceability_rag.exemption import SurveyAnswers, evaluate_exemption
+
+DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
+CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4o-mini")
+_ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+_MAX_QUESTION_LEN = 1000
+
+app = FastAPI(
+    title="farm-RAG service",
+    version="0.1.0",
+    description="FSMA 204 exemption checker + FDA Food Traceability Rule RAG assistant.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_ALLOWED_ORIGINS or ["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+
+# --------------------------------------------------------------------------- models
+class AskRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=_MAX_QUESTION_LEN)
+    top_k: int = Field(6, ge=1, le=20)
+
+
+class Citation(BaseModel):
+    chunk_id: str
+    section: str
+    title: str
+    source_url: str
+
+
+class AskResponse(BaseModel):
+    answer: str
+    mode: Literal["llm", "extractive"]
+    in_scope: bool
+    citations: List[Citation]
+
+
+class ExemptRequest(BaseModel):
+    # camelCase to match the shared fixtures / the TS engine.
+    entityType: str
+    handlesFtlFood: Literal["yes", "no", "unsure"] = "unsure"
+    ftlCategories: List[str] = []
+    produce3yrAvgUsd: Optional[float] = None
+    salesChannels: List[str] = []
+    rfeFullTimeEquivEmployees: Optional[float] = None
+    downstreamKillStep: bool = False
+    rarelyConsumedRawVariety: bool = False
+    shellfishUnderNssp: bool = False
+    farmToSchoolProgram: bool = False
+
+
+# --------------------------------------------------------------------------- RAG deps
+@lru_cache(maxsize=1)
+def _retriever():
+    """Lazily build the (heavy) hybrid retriever once, on first /ask."""
+    from fda_traceability_rag.retrieval import HybridRetriever
+
+    return HybridRetriever(DATA_DIR)
+
+
+@lru_cache(maxsize=1)
+def _generator():
+    from fda_traceability_rag.generation import AnswerGenerator
+
+    return AnswerGenerator(model=CHAT_MODEL)
+
+
+def _chunk_count() -> int:
+    from fda_traceability_rag.storage import ChunkStore
+
+    path = DATA_DIR / "processed" / "chunks.jsonl"
+    if not path.exists():
+        return 0
+    return len(ChunkStore(path).read())
+
+
+# --------------------------------------------------------------------------- routes
+@app.get("/health")
+def health() -> dict[str, Any]:
+    chunks_present = (DATA_DIR / "processed" / "chunks.jsonl").exists()
+    index_present = (DATA_DIR / "chroma").exists()
+    return {
+        "status": "ok",
+        "exempt_engine": "ready",  # always available; no dependencies
+        "rag_index_present": chunks_present and index_present,
+    }
+
+
+@app.get("/status")
+def status() -> dict[str, Any]:
+    return {
+        "chunks": _chunk_count(),
+        "chunk_file_present": (DATA_DIR / "processed" / "chunks.jsonl").exists(),
+        "chroma_present": (DATA_DIR / "chroma").exists(),
+        "chat_model": CHAT_MODEL,
+    }
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest) -> AskResponse:
+    from fda_traceability_rag.generation import _is_in_scope
+
+    try:
+        results = _retriever().retrieve(req.question, top_k=req.top_k)
+    except RuntimeError as exc:  # index not built
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    answer = _generator().answer(req.question, results)
+    in_scope = bool(results) and results[0].score >= 0.08 and _is_in_scope(req.question, results)
+    citations = [
+        Citation(
+            chunk_id=r.chunk.chunk_id,
+            section=r.chunk.section,
+            title=r.chunk.title,
+            source_url=r.chunk.source_url,
+        )
+        for r in results
+    ]
+    return AskResponse(
+        answer=answer.text,
+        mode="llm" if answer.used_llm else "extractive",
+        in_scope=in_scope,
+        citations=citations,
+    )
+
+
+@app.post("/exempt")
+def exempt(req: ExemptRequest) -> dict[str, Any]:
+    answers = SurveyAnswers.from_camel(req.model_dump())
+    return evaluate_exemption(answers).to_dict()
