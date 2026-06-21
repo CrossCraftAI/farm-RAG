@@ -95,7 +95,7 @@ def extract_html_text(soup: BeautifulSoup) -> str:
 
 def _get(url: str, timeout: int) -> requests.Response:
     headers = {
-        "User-Agent": "fda-traceability-rag/0.1 (+https://www.fda.gov/)",
+        "User-Agent": "fda-traceability-rag/0.1 (+https://github.com/CrossCraftAI/farm-RAG)",
         "Accept": "text/html,application/pdf;q=0.9,*/*;q=0.8",
     }
     response = requests.get(url, headers=headers, timeout=timeout)

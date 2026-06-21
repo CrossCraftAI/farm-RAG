@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -29,10 +30,19 @@ from fda_traceability_rag.exemption import SurveyAnswers, evaluate_exemption
 from service.responses import build_customer_message, build_lead_row, build_slack_text
 from service.tally_mapping import map_submission
 
+logger = logging.getLogger("farm-rag")
+
 DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4o-mini")
-TALLY_SIGNING_SECRET = os.getenv("TALLY_SIGNING_SECRET", "")
-_ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+
+# M15: None = unset (refuse webhooks); "" = explicit opt-out (skip verification);
+# any other value = the HMAC-SHA256 signing secret.
+_TSS_RAW = os.getenv("TALLY_SIGNING_SECRET")
+TALLY_SIGNING_SECRET: Optional[str] = None if _TSS_RAW is None else _TSS_RAW
+
+# M16: empty = deny all by default; "*" must be set explicitly for dev.
+_ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "")
+_ALLOWED_ORIGINS = [o.strip() for o in _ALLOWED_ORIGINS_RAW.split(",") if o.strip()]
 _MAX_QUESTION_LEN = 1000
 
 app = FastAPI(
@@ -42,7 +52,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_ALLOWED_ORIGINS or ["*"],
+    allow_origins=_ALLOWED_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
@@ -164,9 +174,25 @@ def exempt(req: ExemptRequest) -> dict[str, Any]:
 
 
 def _verify_tally_signature(raw_body: bytes, signature: Optional[str]) -> bool:
-    """Verify Tally's HMAC-SHA256 signature header against the signing secret."""
-    if not TALLY_SIGNING_SECRET:
-        return True  # verification disabled (dev / n8n-fronted deployments)
+    """Verify Tally's HMAC-SHA256 signature header against the signing secret.
+
+    Returns True when the signature is valid.
+    Raises HTTPException(500) when TALLY_SIGNING_SECRET is unset (misconfiguration).
+    Returns True with a warning when TALLY_SIGNING_SECRET is explicitly empty
+    (opt-out for n8n-fronted deployments on a trusted network).
+    Returns False when the signature is missing or invalid.
+    """
+    if TALLY_SIGNING_SECRET is None:
+        raise HTTPException(
+            status_code=500,
+            detail="TALLY_SIGNING_SECRET not configured — webhook verification cannot run",
+        )
+    if TALLY_SIGNING_SECRET == "":
+        logger.warning(
+            "TALLY_SIGNING_SECRET is empty — HMAC verification skipped. "
+            "This is safe only when n8n fronts the call on a trusted network."
+        )
+        return True
     if not signature:
         return False
     digest = hmac.new(TALLY_SIGNING_SECRET.encode(), raw_body, hashlib.sha256).digest()
