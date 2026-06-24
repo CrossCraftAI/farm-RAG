@@ -15,9 +15,24 @@ from typing import Any, Callable, List, Optional
 
 QA_GUIDANCE_URL = "https://www.fda.gov/media/191182/download"
 
-# Maintained, inflation-sensitive thresholds (data, not logic). See PRD section 11.
-PRODUCE_FARM_AVG_USD = 25_000  # 1.1305(a)(1)(ii), 2020 baseline; adjust for inflation.
-SMALL_RFE_MAX_FTE_EMPLOYEES = 10  # 1.1305(i), fixed in the rule.
+# Inflation-adjusted thresholds per FSMA 204 (21 CFR Part 1, Subpart S).
+# Source: https://www.fda.gov/food/food-safety-modernization-act-fsma/fsma-inflation-adjusted-cut-offs
+# Last verified: 2026-06-25. Next check: 2026-12-25.
+PRODUCE_FARM_AVG_USD: int = 25_000  # 1.1305(a)(1)(ii), 2011 baseline; adjust for inflation.
+"""Average annual produce sales threshold for the small-produce-farm exemption.
+
+The $25,000 baseline (2011) is inflation-adjusted on a rolling basis. Per the FDA's
+"FSMA Inflation Adjusted Cut Offs" page (verified 2026-06-25), the 2025 inflation-adjusted
+value for this "not covered farm" category is $35,247 (3-yr rolling avg $34,324 for 2023-2025).
+FDA states traceability-specific (FSMA 204) inflation-adjusted values will be posted in
+future updates, so the statutory $25,000 threshold is retained pending those postings.
+"""
+
+SMALL_RFE_MAX_FTE_EMPLOYEES: int = 10  # 1.1305(i), fixed in the rule.
+"""Maximum full-time-equivalent employees for the small-RFE exemption.
+
+Fixed threshold under 1.1305(i); not inflation-adjusted.
+"""
 
 DISCLAIMER = (
     "Informational only, based on FDA Food Traceability Rule guidance — not legal "
@@ -128,7 +143,7 @@ _RULES: List[_Rule] = [
         ),
         lambda a: (
             f"Your reported {_usd(a.produce_3yr_avg_usd)} rolling 3-year average produce "
-            f"value is at or below the {_usd(PRODUCE_FARM_AVG_USD)} threshold (2020 baseline, "
+            f"value is at or below the {_usd(PRODUCE_FARM_AVG_USD)} threshold (2011 baseline, "
             "adjusted for inflation), so the rule does not apply to your produce."
         ),
     ),

@@ -45,7 +45,7 @@ const RULES: RuleDef[] = [
       a.produce3yrAvgUsd <= PRODUCE_FARM_AVG_USD.value,
     rationale: (a) =>
       `Your reported ${usd(a.produce3yrAvgUsd as number)} rolling 3-year average produce value is at ` +
-      `or below the ${usd(PRODUCE_FARM_AVG_USD.value)} threshold (2020 baseline, adjusted for inflation), ` +
+      `or below the ${usd(PRODUCE_FARM_AVG_USD.value)} threshold (2011 baseline, adjusted for inflation), ` +
       "so the rule does not apply to your produce.",
   },
   {

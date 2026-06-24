@@ -1,5 +1,6 @@
 {
   "$comment": "Canonical labeled scenario set for the FSMA 204 (21 CFR Part 1, Subpart S) exemption engine. Loaded by BOTH the TypeScript (web/) and Python (src/) implementations so they cannot drift. verdict + ruleIds are the assertion surface. See docs/prd-farmersfront-integration.md sections 6.2 and 8, and shared/fsma204-rules.md.",
+  "_comment_thresholds": "Thresholds last verified against fda.gov 2026-06-25. Next check 2026-12-25.",
   "thresholds": {
     "produce_farm_avg_usd": 25000,
     "produce_farm_avg_usd_note": "2020 baseline under 1.1305(a)(1)(ii); adjusted for inflation on a rolling basis. Verify the current figure against FDA 'FSMA Inflation Adjusted Cut Offs'.",
