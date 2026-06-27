@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
 from fastapi.testclient import TestClient
 
 from fda_traceability_rag.exemption import (
@@ -23,7 +22,6 @@ from fda_traceability_rag.exemption import (
     ExemptionResult,
     SurveyAnswers,
     evaluate_exemption,
-    match_rules,
 )
 from service.tally_mapping import map_submission, revenue_band_max
 
@@ -504,7 +502,7 @@ TRICKY_TALLY_SMALL_DIRECT = {
         _text_field("Best email to reach you", "alice@smallfarm.example"),
         _text_field("Phone number", "555-0100"),
         _text_field("State of your main farm", "Vermont"),
-        _text_field("Annual Farm Revenue", "Under $25,000"),
+        _text_field("Annual Produce Sales", "Under $25,000"),
         _checkbox_field("Main Crop Type (Select all that apply)", "Tomatoes", "Cucumbers"),
         _checkbox_field(
             "Distribution Channel (Select all that apply)",
@@ -522,7 +520,7 @@ TRICKY_TALLY_BOUNDARY_BAND = {
         _text_field("Phone number", "555-0101"),
         _text_field("State of your main farm", "Oregon"),
         # "Under $25,000" max = $25,000, inclusive → small produce farm fires
-        _text_field("Annual Farm Revenue", "Under $25,000"),
+        _text_field("Annual Produce Sales", "Under $25,000"),
         _checkbox_field("Main Crop Type (Select all that apply)", "Leafy greens"),
         _checkbox_field(
             "Distribution Channel (Select all that apply)",
@@ -540,7 +538,7 @@ TRICKY_TALLY_MIXED_CHANNEL_BIG = {
         _text_field("Phone number", "555-0102"),
         _text_field("State of your main farm", "California"),
         # $1M-$5M band → max $5M → far above $25k
-        _text_field("Annual Farm Revenue", "$1M – $5M"),
+        _text_field("Annual Produce Sales", "$1M – $5M"),
         _checkbox_field("Main Crop Type (Select all that apply)", "Leafy greens (fresh-cut)", "Herbs"),
         _checkbox_field(
             "Distribution Channel (Select all that apply)",
@@ -558,7 +556,7 @@ TRICKY_TALLY_SHELLFISH_NSSP = {
         _text_field("Best email to reach you", "dave@shellfish.example"),
         _text_field("Phone number", "555-0103"),
         _text_field("State of your main farm", "Washington"),
-        _text_field("Annual Farm Revenue", "Under $25,000"),
+        _text_field("Annual Produce Sales", "Under $25,000"),
         _checkbox_field("Main Crop Type (Select all that apply)", "Molluscan shellfish (oysters, clams, mussels)"),
         _checkbox_field(
             "Distribution Channel (Select all that apply)",
@@ -870,7 +868,7 @@ def test_unsure_ftl_when_no_crops():
     data = {
         "submissionId": "NO-CROPS",
         "fields": [
-            _text_field("Annual Farm Revenue", "Under $25,000"),
+            _text_field("Annual Produce Sales", "Under $25,000"),
         ],
     }
     answers, _ = map_submission(data)

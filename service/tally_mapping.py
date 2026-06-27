@@ -21,11 +21,11 @@ from fda_traceability_rag.ftl import crops_on_ftl
 _LABELS = {
     "first_name": "first name",
     "last_name": "last name",
-    "email": "best email",
+    "email": "email",                          # was "best email" — form label changed
     "phone": "phone number",
     "state": "state of your main farm",
     "farm_size": "farm size",
-    "revenue": "annual farm revenue",
+    "revenue": "annual produce sales",          # was "annual farm revenue" — form now asks produce-specific
     "crops": "main crop type",
     "volume_unit": "preferred unit",
     "volume_lbs": "shipping volume (lbs)",
@@ -35,7 +35,13 @@ _LABELS = {
     "software": "farm management software",
     "channels": "distribution channel",
     "headache": "headache",
-    "willingness_to_pay": "willing to pay",
+    "willingness_to_pay": "price feels fair",   # was "willing to pay", then "monthly price range"
+    "rarely_consumed_raw": "rarely or never consumed raw",
+    "farm_to_school": "school meal",
+    "kill_step": "kill step",
+    "other_crop": "other",                       # free-text when "Other" selected in crop multi-select;
+                                                 # Tally sends fields in page order so the crop "Other"
+                                                 # (page 2) appears before any channel "Other" (page 3)
 }
 
 
@@ -106,6 +112,13 @@ _CHANNEL_MAP = [
     ("distributor", "wholesale_distribution"),
     ("grocery", "wholesale_distribution"),
     ("retail", "wholesale_distribution"),
+    ("local grocery", "wholesale_distribution"),
+    ("foodservice", "direct_to_rfe_restaurant"),
+    ("restaurant", "direct_to_rfe_restaurant"),
+    ("school", "direct_to_rfe_restaurant"),
+    ("hospital", "direct_to_rfe_restaurant"),
+    ("food processor", "wholesale_distribution"),
+    ("manufacturer", "wholesale_distribution"),
 ]
 
 
@@ -125,6 +138,11 @@ def map_submission(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
     f = _index_fields(fields)
 
     crops = _as_list(f.get("crops"))
+    # Merge "Other" free-text into crops so user-typed crops get FTL keyword checked.
+    # Tally sends the "Other" INPUT_TEXT field right after the parent MULTI_SELECT.
+    other_crop = f.get("other_crop")
+    if other_crop and isinstance(other_crop, str) and other_crop.strip():
+        crops.append(other_crop.strip())
     ftl_hits = crops_on_ftl(crops)
     if not crops:
         handles_ftl = "unsure"
@@ -140,6 +158,17 @@ def map_submission(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
     if produce_avg is None and rev_max is not None:
         produce_avg = rev_max  # > 25k, makes the small-farm rule cleanly fail
 
+    # New exemption questions (added 2026-06-25 form update)
+    rarely_raw = str(f.get("rarely_consumed_raw") or "").lower()
+    rarely_raw_bool = "yes" in rarely_raw  # True for "Yes", False for "No"/"Maybe"
+
+    farm_to_school = str(f.get("farm_to_school") or "").lower()
+    farm_to_school_bool = "yes" in farm_to_school
+
+    kill_step = str(f.get("kill_step") or "").lower()
+    kill_step_bool = "yes" in kill_step and "documented" in kill_step
+    # Conservative: only True when "Yes, and the kill step is documented"
+
     answers = {
         "entityType": "produce_farm",  # the form is farm-facing; refine if expanded
         "handlesFtlFood": handles_ftl,
@@ -147,10 +176,10 @@ def map_submission(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
         "produce3yrAvgUsd": produce_avg,
         "salesChannels": channels,
         "rfeFullTimeEquivEmployees": None,
-        "downstreamKillStep": False,
-        "rarelyConsumedRawVariety": False,
+        "downstreamKillStep": kill_step_bool,
+        "rarelyConsumedRawVariety": rarely_raw_bool,
         "shellfishUnderNssp": "molluscan_shellfish" in ftl_hits,
-        "farmToSchoolProgram": False,
+        "farmToSchoolProgram": farm_to_school_bool,
     }
 
     profile = {
@@ -169,6 +198,9 @@ def map_submission(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]
         "channels": _as_list(f.get("channels")),
         "headache": f.get("headache"),
         "willingnessToPay": f.get("willingness_to_pay"),
+        "rarelyConsumedRaw": f.get("rarely_consumed_raw"),
+        "farmToSchool": f.get("farm_to_school"),
+        "killStep": f.get("kill_step"),
         "submissionId": data.get("submissionId") or data.get("responseId"),
     }
     return answers, profile

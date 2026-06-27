@@ -38,16 +38,15 @@ OSCAR_DATA = {
     "fields": [
         _text("First Name", "Oscar"),
         _text("Last Name", "Kwan"),
-        _text("Best email to reach you", "oscar@binox.com.hk"),
+        _text("Email (We'll send your results to this address)", "oscar@binox.com.hk"),
         _text("Phone number", "96998921"),
         _text("State of your main farm", "California"),
-        _text("Farm Size", "1,000 acres +"),
-        _text("Annual Farm Revenue", "$1M – $5M"),
+        _text("Farm Size", "Over 1,000 acres"),
+        _text("Annual Produce Sales", "$1M – $5M"),
         _checkbox(
             "Main Crop Type (Select all that apply)",
-            "Leafy greens (fresh-cut)",
-            "Herbs",
             "Leafy greens",
+            "Herbs",
         ),
         _checkbox(
             "Which steps do you handle on your farm? (Select all that apply)",
@@ -60,11 +59,15 @@ OSCAR_DATA = {
             "Direct to consumers (farmers markets, CSA, farm stand, online)",
             "National or regional grocery stores (Walmart, Kroger, etc.)",
         ),
-        _text("What's your #1 headache right now with FSMA compliance?", "Paperwork burden"),
+        _text("What's your #1 headache right now?", "Paperwork burden"),
         _text(
-            "How much would you willing to pay per month for a tool ...",
-            "$60 – $99/month",
+            "For a tool that manages produce records in your supply chain, what price feels fair to you?",
+            "$50 – $99/mo",
         ),
+        # New exemption questions (2026-06-25 form update)
+        _text("Do you grow any varieties of the crops listed above that are rarely or never consumed raw? (e.g., certain squash varieties, potatoes destined for processing)", "No"),
+        _text("Do you sell or donate any produce to school meal programs or child nutrition programs?", "No"),
+        _text("Does the food you produce undergo a kill step (cooking, pasteurization, or similar pathogen-reduction process) after it leaves your operation?", "No"),
     ],
 }
 
@@ -95,14 +98,22 @@ def test_oscar_maps_to_not_exempt():
     result = evaluate_exemption(SurveyAnswers.from_camel(answers))
     assert result.verdict == "not_exempt"
     assert profile["email"] == "oscar@binox.com.hk"
-    assert profile["willingnessToPay"] == "$60 – $99/month"
+    assert profile["willingnessToPay"] == "$50 – $99/mo"
+    # New fields populated
+    assert profile["rarelyConsumedRaw"] == "No"
+    assert profile["farmToSchool"] == "No"
+    assert profile["killStep"] == "No"
+    # New engine fields wired through
+    assert answers["rarelyConsumedRawVariety"] == False
+    assert answers["farmToSchoolProgram"] == False
+    assert answers["downstreamKillStep"] == False
 
 
 def test_direct_only_small_farm_is_exempt():
     data = {
         "submissionId": "X",
         "fields": [
-            _text("Annual Farm Revenue", "Under $25,000"),
+            _text("Annual Produce Sales", "Under $25,000"),
             _checkbox("Main Crop Type (Select all that apply)", "Tomatoes"),
             _checkbox(
                 "Distribution Channel (Select all that apply)",
@@ -117,6 +128,112 @@ def test_direct_only_small_farm_is_exempt():
     # direct-to-consumer only -> exempt under 1.1305(b)
     assert result.verdict == "exempt"
     assert any(r.rule_id == "direct_to_consumer" for r in result.matched_rules)
+
+
+def test_rarely_consumed_raw_maps_to_true():
+    """Yes -> True, No/Maybe -> False"""
+    data = {
+        "submissionId": "R1",
+        "fields": [
+            _text("Annual Produce Sales", "Under $25,000"),
+            _checkbox("Main Crop Type (Select all that apply)", "Tomatoes"),
+            _checkbox("Distribution Channel (Select all that apply)", "Direct to consumers (farmers markets, CSA, farm stand, online)"),
+            _text("Do you grow any varieties of the crops listed above that are rarely or never consumed raw? (e.g., certain squash varieties, potatoes destined for processing)", "Yes"),
+        ],
+    }
+    answers, _ = map_submission(data)
+    assert answers["rarelyConsumedRawVariety"] == True
+
+    data2 = dict(data, submissionId="R2")
+    data2["fields"] = [f for f in data["fields"] if "rarely" not in str(f.get("label", ""))]
+    data2["fields"].append(_text("Do you grow any varieties of the crops listed above that are rarely or never consumed raw? (e.g., certain squash varieties, potatoes destined for processing)", "Maybe"))
+    answers2, _ = map_submission(data2)
+    assert answers2["rarelyConsumedRawVariety"] == False
+
+
+def test_farm_to_school_maps_to_true():
+    data = {
+        "submissionId": "FS1",
+        "fields": [
+            _text("Annual Produce Sales", "Under $25,000"),
+            _checkbox("Main Crop Type (Select all that apply)", "Tomatoes"),
+            _checkbox("Distribution Channel (Select all that apply)", "Direct to consumers (farmers markets, CSA, farm stand, online)"),
+            _text("Do you sell or donate any produce to school meal programs or child nutrition programs?", "Yes"),
+        ],
+    }
+    answers, _ = map_submission(data)
+    assert answers["farmToSchoolProgram"] == True
+
+
+def test_kill_step_maps_only_when_documented():
+    data = {
+        "submissionId": "KS1",
+        "fields": [
+            _text("Annual Produce Sales", "Under $25,000"),
+            _checkbox("Main Crop Type (Select all that apply)", "Shell eggs"),
+            _checkbox("Distribution Channel (Select all that apply)", "Direct to consumers (farmers markets, CSA, farm stand, online)"),
+            _text("Does the food you produce undergo a kill step (cooking, pasteurization, or similar pathogen-reduction process) after it leaves your operation?", "Yes, and the kill step is documented"),
+        ],
+    }
+    answers, _ = map_submission(data)
+    assert answers["downstreamKillStep"] == True
+
+    # Undocumented kill step -> False (conservative)
+    data2 = dict(data, submissionId="KS2")
+    data2["fields"] = [f for f in data["fields"] if "kill step" not in str(f.get("label", ""))]
+    data2["fields"].append(_text("Does the food you produce undergo a kill step (cooking, pasteurization, or similar pathogen-reduction process) after it leaves your operation?", "Yes, but I'm not sure about documentation"))
+    answers2, _ = map_submission(data2)
+    assert answers2["downstreamKillStep"] == False
+
+
+def test_channel_mapping_covers_all_7_options():
+    data = {
+        "submissionId": "CH1",
+        "fields": [
+            _text("Annual Produce Sales", "Under $25,000"),
+            _checkbox("Main Crop Type (Select all that apply)", "Tomatoes"),
+            _checkbox(
+                "Distribution Channel (Select all that apply)",
+                "Direct to consumers (farmers markets, CSA, farm stand, online)",
+                "Wholesalers or distributors",
+                "National or regional grocery stores (Walmart, Kroger, etc.)",
+                "Local grocery stores",
+                "Foodservice or institutions (restaurants, schools, hospitals)",
+                "Food processors or manufacturers",
+            ),
+        ],
+    }
+    answers, _ = map_submission(data)
+    channels = answers["salesChannels"]
+    assert "direct_consumer" in channels
+    assert "wholesale_distribution" in channels
+    assert "direct_to_rfe_restaurant" in channels  # foodservice/institutions
+    # "Other" not mapped -> just not present
+    assert len(channels) == 3  # direct_consumer, wholesale_distribution, direct_to_rfe_restaurant
+
+
+def test_other_crop_free_text_merged_into_crops():
+    """When 'Other' is selected in the crop multi-select, the free-text value
+    appears as a separate field with label 'Other'. The mapper merges it into
+    the crops list so it gets FTL keyword checked."""
+    data = {
+        "submissionId": "OC1",
+        "fields": [
+            _text("Annual Produce Sales", "Under $25,000"),
+            _checkbox("Main Crop Type (Select all that apply)", "Tomatoes", "Other"),
+            _text("Other", "mango"),
+            _checkbox(
+                "Distribution Channel (Select all that apply)",
+                "Direct to consumers (farmers markets, CSA, farm stand, online)",
+            ),
+        ],
+    }
+    answers, profile = map_submission(data)
+    # "mango" matches tropical_tree_fruits FTL keyword
+    assert "tropical_tree_fruits" in answers["ftlCategories"]
+    assert "tomatoes" in answers["ftlCategories"]
+    assert "mango" in profile["crops"]
+    assert answers["handlesFtlFood"] == "yes"
 
 
 def test_webhook_endpoint_with_signature():
