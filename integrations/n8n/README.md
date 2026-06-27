@@ -28,7 +28,7 @@ Tally submission (Webhook)
 
 **Option B — push via the n8n API (I can run this if you provide a key).**
 ```bash
-curl -X PUT "https://binox.app.n8n.cloud/api/v1/workflows/XrbhM3fwsFgnGb9J" \
+curl -X PUT "https://YOUR-N8N-INSTANCE/api/v1/workflows/YOUR-WORKFLOW-ID" \
   -H "X-N8N-API-KEY: $N8N_API_KEY" \
   -H "Content-Type: application/json" \
   --data @integrations/n8n/tally-fsma204-workflow.json

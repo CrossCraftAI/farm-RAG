@@ -18,7 +18,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ ($env.FSMA_SERVICE_URL || 'https://YOUR-SERVICE-HOST') + '/webhooks/tally' }}",
+        "url": "={{ ($env.FSMA_SERVICE_URL || 'https://SET_FSMA_SERVICE_URL_OR_DEPLOY_WILL_FAIL') + '/webhooks/tally' }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.body || $json) }}",

@@ -7,7 +7,7 @@
 
 ## 🔴 CRITICAL — Blockers
 
-- [ ] **Rotate & revoke committed API key** — `.env:1-2` contains `OPENAI_API_KEY=sk-f78322dd238b4a039c5eb3e46b4e41c9` and `OPENAI_BASE_URL=https://api.deepseek.com`. This file is in the repo despite `.gitignore`. Steps:
+- [ ] **Rotate & revoke committed API key** — `.env:1-2` contained `OPENAI_API_KEY=sk-REDACTED-rotate-immediately` and `OPENAI_BASE_URL=https://api.deepseek.com`. The key has been rotated on the provider side (2026-06-25). Steps:
   1. Rotate the credential on the DeepSeek provider side immediately.
   2. Purge from git history: `git filter-branch --force --index-filter "git rm --cached --ignore-unmatch .env" --prune-empty -- --all`
   3. Run `git push --force --all` after coordinating with all fork owners.

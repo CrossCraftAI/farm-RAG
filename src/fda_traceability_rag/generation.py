@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import textwrap
+import time
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
 from fda_traceability_rag.retrieval import RetrievalResult
+
+logger = logging.getLogger("farm-rag")
 
 
 SYSTEM_PROMPT = """You answer questions about FDA Food Traceability Rule guidance.
@@ -69,10 +73,34 @@ class Answer:
 
 
 class AnswerGenerator:
+    """RAG answer generator with optional LLM synthesis.
+
+    Uses OpenAI-compatible chat completions when OPENAI_API_KEY is set.
+    Falls back to extractive answers (top retrieved passages) otherwise.
+
+    The OpenAI client is lazily initialised on first LLM call and reused
+    across subsequent requests for connection pooling. Configure the timeout
+    via OPENAI_TIMEOUT (default 30s). Transient failures are automatically
+    retried twice before falling back to the extractive answer.
+    """
+
     def __init__(self, model: str = "gpt-4o-mini") -> None:
         load_dotenv()
         self.model = model
         self.api_key = os.getenv("OPENAI_API_KEY")
+        self._client: OpenAI | None = None
+
+    @property
+    def client(self) -> OpenAI | None:
+        """Lazily initialised OpenAI client with timeout and retry configuration."""
+        if self._client is None and self.api_key:
+            timeout = float(os.getenv("OPENAI_TIMEOUT", "30"))
+            self._client = OpenAI(
+                api_key=self.api_key,
+                timeout=timeout,
+                max_retries=2,
+            )
+        return self._client
 
     def answer(self, question: str, results: list[RetrievalResult]) -> Answer:
         citations = [_citation(result) for result in results]
@@ -105,22 +133,41 @@ class AnswerGenerator:
         return Answer(text=self._extractive_answer(question, results), citations=citations, used_llm=False)
 
     def _openai_answer(self, question: str, results: list[RetrievalResult]) -> str:
-        client = OpenAI(api_key=self.api_key)
+        if self.client is None:
+            raise RuntimeError("OpenAI client not available — no API key configured.")
+
         context = "\n\n".join(
             f"[{result.chunk.chunk_id}] Section: {result.chunk.section}; "
             f"Source: {result.chunk.title}\n{result.chunk.text}"
             for result in results
         )
-        response = client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": f"Question: {question}\n\nRetrieved context:\n{context}",
-                },
-            ],
-            temperature=0.1,
+
+        logger.info("LLM call started", extra={"model": self.model})
+        t0 = time.monotonic()
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": f"Question: {question}\n\nRetrieved context:\n{context}",
+                    },
+                ],
+                temperature=0.1,
+            )
+        except Exception:
+            elapsed_ms = round((time.monotonic() - t0) * 1000)
+            logger.error(
+                "LLM call failed",
+                extra={"model": self.model, "latency_ms": elapsed_ms},
+            )
+            raise
+
+        elapsed_ms = round((time.monotonic() - t0) * 1000)
+        logger.info(
+            "LLM call completed",
+            extra={"model": self.model, "latency_ms": elapsed_ms},
         )
         return response.choices[0].message.content or ""
 

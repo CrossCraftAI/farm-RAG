@@ -1,6 +1,7 @@
-# RAG microservice image (PRD Tier B). Heavy by design: torch / chromadb /
-# sentence-transformers. The lightweight exemption checker (Tier A) does NOT need
-# this image — it ships client-side in the host page.
+# farm-RAG microservice image (PRD Tier B).
+# CPU-only PyTorch shrinks the image ~1.5 GB. The Chroma index and processed chunks
+# are pre-baked (COPY data/) so the build has no network dependency on FDA.gov.
+# The lightweight exemption checker (Tier A) does NOT need this image.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -9,22 +10,19 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# System deps occasionally needed by the ML stack.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY service ./service
 COPY shared ./shared
 
-RUN pip install --upgrade pip && pip install -e ".[service]"
+# CPU-only PyTorch saves ~1.5 GB of image size vs the default CUDA-capable wheel.
+RUN pip install --upgrade pip \
+    && pip install torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install -e ".[service]"
 
-# Build the prebuilt index at image build time (fetches FDA sources over the
-# network). For an air-gapped build, instead mount a prepopulated DATA_DIR volume
-# and remove this line.
-RUN fda-rag ingest
+# Pre-baked Chroma index and processed chunks (built locally with `fda-rag ingest`).
+# No network access required at build time — the image is fully self-contained.
+COPY data/ /app/data/
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \

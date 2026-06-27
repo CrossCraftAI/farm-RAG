@@ -1,0 +1,49 @@
+[allowlist]
+description = "Allowlist for farm-RAG — test fixtures, env templates, and known-safe patterns."
+
+# Allowlist entire directories that are test-only or generated
+[[allowlist.paths]]
+regex = "tests/.*"
+
+[[allowlist.paths]]
+regex = "\.venv/.*"
+
+[[allowlist.paths]]
+regex = "web/node_modules/.*"
+
+[[allowlist.paths]]
+regex = "web/dist/.*"
+
+# .env.example is a template with empty values — not secrets
+[[allowlist.paths]]
+regex = "\.env\.example$"
+
+# Allow the redacted key reference in documentation
+[[allowlist.rules]]
+id = "generic-api-key"
+[[allowlist.rules.allowlist]]
+  description = "Redacted placeholder in TODO.md"
+  regexes = ["sk-REDACTED"]
+
+# Allow the empty-string TALLY_SIGNING_SECRET defaults (not secrets)
+[[allowlist.rules]]
+id = "generic-api-key"
+[[allowlist.rules.allowlist]]
+  description = "Empty TALLY_SIGNING_SECRET in env examples"
+  regexes = ['''TALLY_SIGNING_SECRET.*""''']
+
+# Allow test HMAC keys and example.test URLs
+[[allowlist.rules]]
+id = "generic-api-key"
+[[allowlist.rules.allowlist]]
+  description = "Test-only HMAC keys"
+  paths = ["tests/test_tally_webhook.py"]
+  regexes = ["shh"]
+
+# Allow n8n workflow placeholder IDs (not real credentials)
+[[allowlist.rules]]
+id = "generic-api-key"
+[[allowlist.rules.allowlist]]
+  description = "Placeholder n8n workflow/node IDs"
+  paths = ["integrations/n8n/tally-fsma204-workflow.json"]
+  regexes = ["1f000000-0000-4000-8000-00000000000[0-9]"]

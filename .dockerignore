@@ -1,6 +1,8 @@
 .git
 .venv
-data
+**/venv/
+**/env/
+data/n8n-backup-*.json
 node_modules
 web/node_modules
 web/dist
@@ -12,3 +14,7 @@ web/dist
 .env.*
 docs
 tests
+.claude/
+.github/
+*.md
+!README.md

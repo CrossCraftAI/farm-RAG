@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -12,6 +13,8 @@ from rank_bm25 import BM25Okapi
 from fda_traceability_rag.chunking import infer_entity_type, infer_section
 from fda_traceability_rag.models import Chunk
 from fda_traceability_rag.storage import ChunkStore, DEFAULT_EMBEDDING_MODEL, VectorStore
+
+logger = logging.getLogger("farm-rag")
 
 
 @dataclass(frozen=True)
@@ -76,7 +79,14 @@ class HybridRetriever:
             matches = self.vector_store.query(query, n_results=candidate_k, where=where)
             if where and len(matches) < max(3, candidate_k // 4):
                 matches = self.vector_store.query(query, n_results=candidate_k)
-        except Exception:
+        except RuntimeError:
+            # Already logged by VectorStore; re-raise so the caller gets a 503.
+            raise
+        except Exception as exc:
+            logger.warning(
+                "Dense retrieval failed, falling back to empty results",
+                extra={"query": query[:100], "error": str(exc)},
+            )
             matches = []
         return {chunk.chunk_id: (chunk, max(score, 0.0)) for chunk, score in matches}
 
@@ -143,7 +153,14 @@ class HybridRetriever:
             model = CrossEncoder(self.reranker_model)
             pairs = [(query, result.chunk.text) for result in results]
             scores = model.predict(pairs)
-        except Exception:
+        except ImportError as exc:
+            logger.debug("CrossEncoder not available, skipping reranking", extra={"error": str(exc)})
+            return results
+        except Exception as exc:
+            logger.warning(
+                "Reranking failed, falling back to original results",
+                extra={"error": str(exc)},
+            )
             return results
 
         reranked = [

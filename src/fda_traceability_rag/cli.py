@@ -12,7 +12,13 @@ from fda_traceability_rag.generation import AnswerGenerator
 from fda_traceability_rag.models import SourceDocument
 from fda_traceability_rag.retrieval import HybridRetriever
 from fda_traceability_rag.sources import fetch_default_sources
-from fda_traceability_rag.storage import ChunkStore, DEFAULT_EMBEDDING_MODEL, VectorStore
+from fda_traceability_rag.storage import (
+    ChunkStore,
+    DEFAULT_EMBEDDING_MODEL,
+    VectorStore,
+    read_index_version,
+    write_index_version,
+)
 
 
 app = typer.Typer(help="FDA Food Traceability Rule RAG pipeline.")
@@ -46,6 +52,7 @@ def ingest(
 
     console.print(f"[bold]Building Chroma vector index with {embedding_model}...[/bold]")
     VectorStore(data_dir / "chroma", embedding_model=embedding_model).rebuild(chunks)
+    write_index_version(data_dir, len(chunks))
 
     table = Table(title="Ingestion Summary")
     table.add_column("Metric")
@@ -127,6 +134,7 @@ def evaluate(
 def status(data_dir: Path = typer.Option(Path("data"), help="Directory containing indexes.")) -> None:
     """Show local index status."""
     chunks = ChunkStore(data_dir / "processed" / "chunks.jsonl").read()
+    version = read_index_version(data_dir)
     table = Table(title="RAG Project Status")
     table.add_column("Item")
     table.add_column("Status")
@@ -134,6 +142,9 @@ def status(data_dir: Path = typer.Option(Path("data"), help="Directory containin
     table.add_row("Chunk file", _exists(data_dir / "processed" / "chunks.jsonl"))
     table.add_row("Chroma dir", _exists(data_dir / "chroma"))
     table.add_row("Raw source dir", _exists(data_dir / "raw"))
+    if version:
+        table.add_row("Index version", str(version["version"]))
+        table.add_row("Index built", str(version.get("built_at", "unknown")))
     console.print(table)
 
 
