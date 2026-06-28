@@ -1,22 +1,16 @@
-# farm-RAG — FSMA 204 exemption checker + Food Traceability RAG
+# farm-RAG — "Ask about FSMA 204" Food Traceability RAG (Tier B)
 
-Two complementary FSMA 204 (FDA Food Traceability Rule, 21 CFR Part 1, Subpart S)
-surfaces, deliberately split by weight and determinism:
+A local-first hybrid RAG over the FDA Food Traceability Rule (FSMA 204, 21 CFR
+Part 1, Subpart S) guidance, for free-text questions, served as a microservice.
+The LLM answers questions grounded in retrieved FDA passages with citations — it
+**never decides exemption**.
 
-- **Tier A — deterministic exemption checker** ([`web/`](web/)): a tiny,
-  dependency-free TypeScript engine + embeddable React widget. A visitor fills a
-  Tally survey; on submit it returns a **reproducible verdict** — Exempt / Partially
-  exempt / Not exempt / Needs review — mapped to the exact § 1.1305 subsection, with
-  a rationale and FDA citation. No backend, no ML, no API keys. This is the piece
-  that embeds in a landing page.
-- **Tier B — "Ask about FSMA 204" RAG** ([`src/`](src/) + [`service/`](service/)):
-  a local-first hybrid RAG over the FDA guidance for free-text questions, served as a
-  separate microservice. The LLM **never decides exemption**.
-
-The exemption rules are authored once as a canonical spec
-([`shared/fsma204-rules.md`](shared/fsma204-rules.md)) with a labeled scenario set
-([`shared/exemption-scenarios.json`](shared/exemption-scenarios.json)) that **both**
-the TypeScript and Python implementations are tested against, so they cannot drift.
+> **Tier A lives elsewhere.** The deterministic FSMA 204 exemption checker (the
+> TypeScript engine + React widget, the Python engine, and the Tally lead-gen
+> webhook) was split into its own dependency-light, farmer-facing service:
+> **[farm-Survey](../farm-Survey)**. The canonical exemption spec + parity fixtures
+> now live in the **fsma204-shared** repo, consumed by farm-Survey as a git submodule.
+> This repo is the heavy (PyTorch + embedding model) RAG service only.
 
 Full design: [`docs/prd-farmersfront-integration.md`](docs/prd-farmersfront-integration.md).
 
@@ -26,39 +20,6 @@ Full design: [`docs/prd-farmersfront-integration.md`](docs/prd-farmersfront-inte
 - Small Entity Compliance Guide: Requirements for Additional Traceability Records for Certain Foods
 
 The RAG follows a hybrid retrieval design: Q&A-aware chunking, paragraph-window chunking for narrative guidance, Chroma dense vectors, BM25 keyword matching for regulatory acronyms and section numbers, metadata boosts, optional reranking, and citation-aware answer generation.
-
-## Exemption checker (Tier A)
-
-```bash
-cd web
-npm install
-npm test        # validates the engine against shared/exemption-scenarios.json
-npm run demo    # interactive demo at http://localhost:5173 (drives the engine live)
-```
-
-Embed in a host app:
-
-```tsx
-import { ExemptionChecker } from "@farmersfront/fsma204-exemption";
-
-<ExemptionChecker
-  tallyFormId="wAbCdE"
-  cta={{ label: "Get FSMA-ready with FarmersFront", href: "/signup" }}
-/>;
-```
-
-Use the engine headless (browser or server):
-
-```ts
-import { evaluateExemption } from "@farmersfront/fsma204-exemption/engine";
-
-evaluateExemption({
-  entityType: "produce_farm",
-  handlesFtlFood: "yes",
-  produce3yrAvgUsd: 20000,
-  salesChannels: ["wholesale_distribution"],
-}); // -> { verdict: "exempt", matchedRules: [§ 1.1305(a)(1)(ii)], ... }
-```
 
 ## RAG Quick Start
 
@@ -153,30 +114,25 @@ For a production-grade evaluation suite, add labeled expected chunks and run fai
 
 ## Service (Tier B)
 
-A thin FastAPI wrapper exposes the RAG and the exemption engine:
+A thin FastAPI wrapper exposes the RAG:
 
 ```bash
 pip install -e ".[service]"
 uvicorn service.app:app --reload --port 8000
 ```
 
-`GET /health`, `GET /status`, `POST /ask`, `POST /exempt`, and `POST /webhooks/tally`.
-`/exempt` and `/webhooks/tally` have no ML/index dependency. See
-[`service/README.md`](service/README.md). Provider-portable (OpenAI and DeepSeek via
-`OPENAI_BASE_URL`, no code change). A `Dockerfile` builds the heavy RAG image; the
-Tier-A widget needs none of it.
+`GET /health`, `GET /status`, and `POST /ask`. See [`service/README.md`](service/README.md).
+Provider-portable (OpenAI and DeepSeek via `OPENAI_BASE_URL`, no code change). A
+`Dockerfile` builds the heavy RAG image.
 
-### Tally lead-gen form → n8n → engine
-
-The FarmersFront lead-gen Tally form is wired through **n8n** (which holds the
-Google/Gmail OAuth) to `POST /webhooks/tally`, which maps the submission (crop →
-[FTL lookup](shared/ftl-categories.json), revenue band, channels), runs the
-deterministic engine, and returns a customer email + a flat Google-Sheets lead row +
-a Slack string for n8n to deliver. The service holds no Google/email secrets. Full
-wiring: [`docs/n8n-tally-integration.md`](docs/n8n-tally-integration.md).
+> The deterministic `/exempt` endpoint and the Tally `/webhooks/tally` lead-gen flow
+> moved to the **[farm-Survey](../farm-Survey)** service. n8n calls farm-Survey as a
+> checkpoint; for `not_exempt` / `needs_review` verdicts it can optionally hand the
+> farmer's free-text questions to this RAG's `/ask`.
 
 ## Productizing this demo
 
 The full productization design — two-tier architecture, the deterministic exemption
 engine, the embeddable widget, API contract, phased plan, and risks — is in
-[`docs/prd-farmersfront-integration.md`](docs/prd-farmersfront-integration.md).
+[`docs/prd-farmersfront-integration.md`](docs/prd-farmersfront-integration.md). Note
+that Tier A has since been extracted into the separate farm-Survey repo.

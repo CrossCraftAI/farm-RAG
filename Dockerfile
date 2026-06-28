@@ -1,7 +1,7 @@
 # farm-RAG microservice image (PRD Tier B).
 # CPU-only PyTorch shrinks the image ~1.5 GB. The Chroma index and processed chunks
 # are pre-baked (COPY data/) so the build has no network dependency on FDA.gov.
-# The lightweight exemption checker (Tier A) does NOT need this image.
+# The deterministic exemption checker (Tier A) is a separate service: farm-Survey.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -13,7 +13,6 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY service ./service
-COPY shared ./shared
 
 # CPU-only PyTorch saves ~1.5 GB of image size vs the default CUDA-capable wheel.
 RUN pip install --upgrade pip \

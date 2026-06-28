@@ -3,6 +3,16 @@
 > Generated 2026-06-21 from `docs/farmersfront-integration-prd` branch (git: clean).
 > Goal: deploy the service as a live endpoint consumable by a webhook (n8n/Tally) or chatbot frontend.
 
+> **⚠️ Repo split (2026-06-29).** Tier A — the deterministic exemption checker, the
+> TypeScript engine + React widget (`web/`), the Python `/exempt` endpoint, and the
+> Tally `/webhooks/tally` lead-gen flow — has moved to the separate **farm-Survey**
+> repo (canonical spec/fixtures now in **fsma204-shared**, consumed there as a
+> submodule). This checklist predates the split: items mentioning `web/`,
+> `/exempt`, `/webhooks/tally`, `TALLY_SIGNING_SECRET`, the TS/vitest CI jobs, the
+> npm package, or the exemption engine now belong to **farm-Survey**. The items that
+> remain in scope for *this* repo are the RAG service ones (`/ask`, the embedding
+> model / image-size work, the Chroma index, ingestion, and RAG evaluation).
+
 ---
 
 ## 🔴 CRITICAL — Blockers

@@ -4,8 +4,6 @@
 **/env/
 data/n8n-backup-*.json
 node_modules
-web/node_modules
-web/dist
 **/__pycache__
 *.egg-info
 .pytest_cache

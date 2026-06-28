@@ -8,6 +8,14 @@
 | **About this repo** | A path to turn this demo (`RAG-fda-demo`) into an embeddable, production "Ask about FSMA 204" assistant |
 | **Worked example consumer** | FarmersFront — an external Next.js landing page for FSMA 204 / Food Traceability compliance |
 
+> **⚠️ Architecture update (2026-06-29).** This PRD describes both tiers as one repo.
+> Since then, **Tier A (the deterministic exemption checker)** — the TypeScript engine
+> + React widget, the Python engine, and the Tally `/webhooks/tally` lead-gen flow —
+> has been split into its own repo, **farm-Survey**, with the canonical spec + parity
+> fixtures in **fsma204-shared** (consumed as a git submodule). This repo (`farm-RAG`)
+> is now **Tier B only** (the RAG `/ask` service). The two-tier design and rationale
+> below still hold; only the repo boundary changed.
+
 ---
 
 ## 0. Why this doc lives here

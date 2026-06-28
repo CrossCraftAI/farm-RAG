@@ -1,8 +1,8 @@
 # farm-RAG service (Tier B)
 
-A thin FastAPI layer over the RAG engine in [`../src`](../src) plus the deterministic
-exemption engine. See the architecture in
-[`../docs/prd-farmersfront-integration.md`](../docs/prd-farmersfront-integration.md).
+A thin FastAPI layer over the RAG engine in [`../src`](../src). The deterministic
+FSMA 204 exemption checker (Tier A) is a separate service, **farm-Survey**. See the
+architecture in [`../docs/prd-farmersfront-integration.md`](../docs/prd-farmersfront-integration.md).
 
 ## Run locally
 
@@ -19,12 +19,9 @@ uvicorn service.app:app --reload --port 8000
 | GET | `/health` | liveness + whether the RAG index is loadable | no |
 | GET | `/status` | chunk count, index presence, chat model | no |
 | POST | `/ask` | hybrid retrieval + citation-aware answer | **yes** |
-| POST | `/exempt` | deterministic FSMA 204 exemption verdict | no |
 
-`/exempt` has no ML / index dependency, so it stays available even when the heavy RAG
-stack is absent or warming. In most deployments the embeddable widget computes the
-verdict client-side and never calls this endpoint; `/exempt` exists for server-side
-use, logging, and parity testing against the TypeScript engine.
+The deterministic `POST /exempt` verdict and the Tally `POST /webhooks/tally` lead-gen
+flow moved to the separate **farm-Survey** service (no ML/index dependency).
 
 ### POST /ask
 
@@ -41,23 +38,6 @@ use, logging, and parity testing against the TypeScript engine.
     { "chunk_id": "qa_guidance:0007", "section": "Farms", "title": "…", "source_url": "https://www.fda.gov/…" }
   ]
 }
-```
-
-### POST /exempt
-
-Body is the camelCase `SurveyAnswers` shape (see
-[`../shared/fsma204-rules.md`](../shared/fsma204-rules.md)):
-
-```json
-{ "entityType": "produce_farm", "handlesFtlFood": "yes",
-  "produce3yrAvgUsd": 20000, "salesChannels": ["wholesale_distribution"] }
-```
-→
-```json
-{ "verdict": "exempt",
-  "matchedRules": [ { "ruleId": "small_produce_farm", "subsection": "§ 1.1305(a)(1)(ii)", "scope": "full", "rationale": "…", "citation": { "sourceUrl": "…" } } ],
-  "nextSteps": [],
-  "disclaimer": "Informational only … not legal advice." }
 ```
 
 ## Config (env)

@@ -165,7 +165,6 @@ n8n (hosted on n8n.cloud or self-hosted) needs to reach the service at its publi
    - `OPENAI_BASE_URL=https://api.deepseek.com`
    - `CHAT_MODEL=gpt-4o-mini`
    - `ALLOWED_ORIGINS=https://farmersfront.com`
-   - `TALLY_SIGNING_SECRET=` (empty for n8n-fronted)
    - `DATA_DIR=/app/data`
 4. [ ] Health check: GET `/health` (Render auto-detects from Dockerfile HEALTHCHECK)
 5. [ ] Set custom domain: `fsma-service.farmersfront.com`
